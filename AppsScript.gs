@@ -1,6 +1,13 @@
 // Apps Script standalone — incolla questo in un nuovo progetto da script.google.com
 
-const SPREADSHEET_ID = "1dPJ71TdgfUUCy1_BzMt5XED1zkeC-nj5IMOFZIrJ_Ho";
+// Un file Google Sheets per anno. La spesa va nel file dell'anno della sua data:
+// una spesa del 30/12/2026 inserita il 2 gennaio finisce comunque nel 2026.
+// Per un nuovo anno: duplica il file, aggiungi qui una riga con il suo ID
+// (la parte dell'URL tra /d/ e /edit) e crea un nuovo deployment.
+const SPREADSHEET_IDS_BY_YEAR = {
+  2026: "1dPJ71TdgfUUCy1_BzMt5XED1zkeC-nj5IMOFZIrJ_Ho", // Expense Tracker '26
+  2027: "1zHl9Qq49VoVDajJVx6TvUStBgnAeu_9lGyBB2-SkWJ8"  // Expense Tracker '27
+};
 const SHEET_NAME = "Spese";
 
 // La chiave segreta NON sta nel codice: impostala in
@@ -38,23 +45,40 @@ function doPost(e) {
       return jsonResponse({ success: false, error: "Data non valida" });
     }
 
-    const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
-    const sheet = spreadsheet.getSheetByName(SHEET_NAME);
+    const year = date.getFullYear();
+    const result = sheetForYear(year);
 
-    if (!sheet) {
-      return jsonResponse({ success: false, error: "Foglio 'Spese' non trovato" });
+    if (result.error) {
+      return jsonResponse({ success: false, error: result.error });
     }
 
-    const lastRow = sheet.getLastRow();
-    const targetRow = lastRow + 1;
+    const sheet = result.sheet;
+    const targetRow = sheet.getLastRow() + 1;
 
-    sheet.getRange(targetRow, 1, 1, 4).setValues([[date, name, amount, category]]);
+    sheet.getRange(targetRow, 2, 1, 4).setValues([[date, name, amount, category]]);
 
-    return jsonResponse({ success: true, row: targetRow });
+    return jsonResponse({ success: true, row: targetRow, year: year });
 
   } catch (error) {
     return jsonResponse({ success: false, error: error.message });
   }
+}
+
+// Returns { sheet } for the given year, or { error } with a message for the app.
+function sheetForYear(year) {
+  const spreadsheetId = SPREADSHEET_IDS_BY_YEAR[year];
+
+  if (!spreadsheetId) {
+    return { error: `Nessun file configurato per il ${year}. Aggiungilo in SPREADSHEET_IDS_BY_YEAR nello script.` };
+  }
+
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(SHEET_NAME);
+
+  if (!sheet) {
+    return { error: `Foglio '${SHEET_NAME}' non trovato nel file del ${year}` };
+  }
+
+  return { sheet: sheet };
 }
 
 function jsonResponse(obj) {
@@ -65,9 +89,14 @@ function jsonResponse(obj) {
 
 // Funzione di test - eseguila manualmente da Apps Script per verificare che tutto funzioni
 function testAppend() {
-  const spreadsheet = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const sheet = spreadsheet.getSheetByName(SHEET_NAME);
-  Logger.log("Foglio trovato: " + sheet.getName());
-  Logger.log("Ultima riga: " + sheet.getLastRow());
+  Object.keys(SPREADSHEET_IDS_BY_YEAR).forEach((year) => {
+    const result = sheetForYear(Number(year));
+    if (result.error) {
+      Logger.log(year + ": " + result.error);
+    } else {
+      Logger.log(year + ": foglio trovato in '" + result.sheet.getParent().getName() +
+                 "', ultima riga " + result.sheet.getLastRow());
+    }
+  });
   Logger.log("SECRET_KEY impostata: " + Boolean(PropertiesService.getScriptProperties().getProperty(SECRET_KEY_PROPERTY)));
 }

@@ -227,7 +227,7 @@ submitButton.addEventListener("click", async () => {
   const name = nameInput.value.trim() !== "" ? nameInput.value.trim() : noteInput.value.trim();
 
   try {
-    await SheetsClient.appendExpense({
+    const result = await SheetsClient.appendExpense({
       secretKey: secretKey,
       date: dateInput.value,
       name: name,
@@ -236,7 +236,9 @@ submitButton.addEventListener("click", async () => {
     });
 
     resetForm();
-    showAlert("Salvato", "Spesa aggiunta al foglio.");
+    showAlert("Salvato", result.year
+      ? `Spesa aggiunta al foglio ${result.year}.`
+      : "Spesa aggiunta al foglio.");
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       clearSecretKey();

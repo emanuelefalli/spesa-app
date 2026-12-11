@@ -36,7 +36,7 @@ Questa chiave impedisce a chiunque altro di scrivere nel tuo foglio anche se sco
 1. In alto nell'editor Apps Script, seleziona la funzione `testAppend` dal menu a tendina
 2. Premi ▶ Esegui
 3. La prima volta ti chiederà di autorizzare l'accesso al tuo Google Sheet — accetta (è il tuo account, una tantum)
-4. Controlla i log (Visualizza → Log) per vedere se ha trovato il foglio "Spese" e se `SECRET_KEY impostata: true`
+4. Controlla i log (Visualizza → Log) per vedere se ha trovato il foglio "Spese" per ogni anno configurato e se `SECRET_KEY impostata: true`
 
 ### 4. Pubblica come Web App
 
@@ -80,6 +80,20 @@ Nota: l'app installata sulla Home e Safari hanno archivi separati, quindi la chi
 ## Giulia
 
 La casella **Giulia** indica che la spesa è stata pagata anche per Giulia: se è selezionata, sul foglio viene scritta metà dell'importo inserito (arrotondata al centesimo). La casella si deseleziona dopo ogni spesa salvata.
+
+## Un file per anno
+
+Lo script sceglie il file Google Sheets in base all'**anno della data della spesa** (non alla data di oggi): una spesa del 30 dicembre 2026 inserita il 2 gennaio finisce comunque nel file 2026. Per registrare una spesa dell'anno scorso basta scegliere quella data nel selettore.
+
+I file sono elencati in `SPREADSHEET_IDS_BY_YEAR` in `AppsScript.gs`. Ogni dicembre:
+
+1. Duplica il file dell'anno in corso e svuota le righe del foglio "Spese" nella copia
+2. Copia l'ID della copia (la parte dell'URL tra `/d/` e `/edit`)
+3. Aggiungi una riga in `SPREADSHEET_IDS_BY_YEAR`, es. `2028: "ID..."`
+4. Incolla lo script aggiornato in script.google.com, esegui `testAppend` e controlla nei log che ogni anno trovi il suo foglio
+5. **Gestisci deployment → modifica → Nuova versione** (così l'URL in `config.js` resta lo stesso)
+
+Se una spesa ha una data di un anno non configurato, l'app mostra un errore e non scrive nulla.
 
 ## Aggiornare l'app
 

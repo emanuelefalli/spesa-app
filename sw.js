@@ -1,4 +1,4 @@
-const CACHE_NAME = "spesa-v6";
+const CACHE_NAME = "spesa-v7";
 const ASSETS = [
   "./",
   "./index.html",
