@@ -107,6 +107,18 @@ Poi: **Impostazioni → Accessibilità → Tocco → Tocco posteriore → Doppio
 
 La data è sempre quella di oggi. Il comando contiene la chiave segreta: non condividerlo.
 
+## Abitudini
+
+Lo stesso script segna le abitudini nel file "Habit Tracker" (`HABITS_SPREADSHEET_ID`). L'elenco delle abitudini è nella colonna A del foglio "Riepilogo mensile"; il Comando Rapido deve usare gli stessi nomi.
+
+Comando Rapido "Abitudini": **Elenco** → **Scegli dall'elenco** (con selezione multipla) → **Ottieni contenuti dell'URL** (POST, JSON) → **Ottieni valore del dizionario** `message` → **Mostra risultato**. Campi JSON, tutti di tipo testo:
+
+- `key`: la chiave segreta
+- `action`: `habit`
+- `habits`: le voci scelte
+
+La data è quella di oggi; un'abitudine già segnata oggi non viene ripetuta.
+
 ## Giulia
 
 La casella **Giulia** indica che la spesa è stata pagata anche per Giulia: se è selezionata, sul foglio viene scritta metà dell'importo inserito (arrotondata al centesimo). La casella si deseleziona dopo ogni spesa salvata.

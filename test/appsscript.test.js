@@ -12,7 +12,10 @@ function fakeSheet(rows, spreadsheet) {
     rows: rows,
     getParent: () => spreadsheet,
     getLastRow: () => rows.length,
-    getRange: (row, column, rowCount, columnCount) => ({
+    appendRow: (line) => rows.push(line),
+    getRange: (row, column, rowCount, columnCount) => typeof row === "string" ? {
+      getValues: () => rows.slice(5, 25)
+    } : ({
       getValues: () => Array.from({ length: rowCount }, (_, r) =>
         Array.from({ length: columnCount }, (_, c) => rows[row - 1 + r]?.[column - 1 + c] ?? "")),
       setValues: (values) => {
@@ -94,4 +97,23 @@ test("overview returns only the month asked for, with budgets", () => {
   assert.equal(result.budgets["Bollette"], 50);
   assert.equal(result.budgets["Spesa"], 200);
   assert.equal(post({ action: "overview", month: "2031-01" }).success, false);
+});
+
+test("habits: several at once, dated today, never twice in a day, only from the list", () => {
+  const list = [[], [], [], [], ["Abitudine"], ["Corsa"], ["Tedesco"], [""]];
+  const { post, sheets } = loadScript({
+    "Registro": [["Data", "Abitudine"], [new Date("2026-01-01T12:00:00Z"), "Corsa"]],
+    "Riepilogo mensile": list
+  });
+  const log = sheets["Registro"].rows;
+
+  assert.equal(post({ action: "habit", habits: "Corsa\nTedesco" }).message, "✓ Corsa, Tedesco");
+  assert.equal(log.length, 4);
+  assert.equal(log[2][0].toDateString(), new Date().toDateString());
+
+  assert.equal(post({ action: "habit", habits: "Corsa" }).message, "Già segnato oggi");
+  assert.equal(post({ action: "habit", habits: "Corsa\nYoga" }).message, "Abitudine non presente nel foglio: Yoga");
+  assert.equal(post({ action: "habit" }).message, "Nessuna abitudine scelta");
+  assert.equal(post({ key: "wrong", action: "habit", habits: "Corsa" }).message, "Non autorizzato");
+  assert.equal(log.length, 4);
 });
