@@ -22,6 +22,24 @@ const noteInput      = document.getElementById("noteInput");
 const giuliaCheckbox = document.getElementById("giuliaCheckbox");
 const giuliaHint     = document.getElementById("giuliaHint");
 
+const backButton       = document.getElementById("backButton");
+
+const overviewScreen   = document.getElementById("overviewScreen");
+const previousMonth    = document.getElementById("previousMonth");
+const nextMonth        = document.getElementById("nextMonth");
+const monthLabel       = document.getElementById("monthLabel");
+const overviewStatus   = document.getElementById("overviewStatus");
+const overviewContent  = document.getElementById("overviewContent");
+const totalLabel       = document.getElementById("totalLabel");
+const totalAmount      = document.getElementById("totalAmount");
+const totalPills       = document.getElementById("totalPills");
+const spentPill        = document.getElementById("spentPill");
+const earnedPill       = document.getElementById("earnedPill");
+const filterChip       = document.getElementById("filterChip");
+const budgetCards      = document.getElementById("budgetCards");
+const expenseList      = document.getElementById("expenseList");
+const newExpenseButton = document.getElementById("newExpenseButton");
+
 const overlay        = document.getElementById("overlay");
 const alertTitle     = document.getElementById("alertTitle");
 const alertMessage   = document.getElementById("alertMessage");
@@ -30,6 +48,25 @@ const alertButton    = document.getElementById("alertButton");
 // ---------- State ----------
 
 let submitting = false;
+let screenAfterKey = null;
+
+let overviewMonth = todayDateString().slice(0, 7);
+let overviewRequestId = 0;
+let overview = { expenses: [], budgets: {} };
+let selectedCategoryName = null;
+
+// ---------- Screens ----------
+
+function showScreen(screen) {
+  [keyScreen, entryScreen, overviewScreen].forEach((candidate) => {
+    candidate.classList.toggle("hidden", candidate !== screen);
+  });
+}
+
+function openOverview() {
+  showScreen(overviewScreen);
+  loadOverview();
+}
 
 // ---------- Secret key ----------
 
@@ -58,19 +95,14 @@ function clearSecretKey() {
   }
 }
 
-function showKeyScreen(errorMessage) {
+function showKeyScreen(nextScreen, errorMessage) {
+  screenAfterKey = nextScreen;
   keyInput.value = "";
   keySaveButton.disabled = true;
   keyError.textContent = errorMessage || "";
   keyError.classList.toggle("hidden", !errorMessage);
-  entryScreen.classList.add("hidden");
-  keyScreen.classList.remove("hidden");
+  showScreen(keyScreen);
   keyInput.focus();
-}
-
-function showEntryScreen() {
-  keyScreen.classList.add("hidden");
-  entryScreen.classList.remove("hidden");
 }
 
 // ---------- Setup ----------
@@ -136,7 +168,7 @@ function sheetAmount(amount) {
 }
 
 function formatEuro(amount) {
-  return amount.toFixed(2).replace(".", ",") + " €";
+  return amount.toLocaleString("it-IT", { style: "currency", currency: "EUR", useGrouping: "always" });
 }
 
 function updateGiuliaHint() {
@@ -167,7 +199,209 @@ function resetForm() {
   updateSubmitState();
 }
 
+// ---------- Overview ----------
+
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+// The sheet has hand-typed variants such as "Salute e Benessere"; its own formulas ignore case too.
+function findCategory(name) {
+  const match = CATEGORIES.find((cat) => cat.name.toLowerCase() === name.trim().toLowerCase());
+  return match || { name: name, emoji: "❔", color: "#5d5d63" };
+}
+
+function isIncome(expense) {
+  return findCategory(expense.category).name === "Entrate";
+}
+
+function sumAmounts(expenses) {
+  return expenses.reduce((total, expense) => total + expense.amount, 0);
+}
+
+function balanceOf(expenses) {
+  const income = expenses.filter(isIncome);
+  const outgoing = expenses.filter((expense) => !isIncome(expense));
+  return sumAmounts(income) - sumAmounts(outgoing);
+}
+
+function expensesOfCategory(categoryName) {
+  return overview.expenses.filter((expense) => findCategory(expense.category).name === categoryName);
+}
+
+function shiftMonth(month, offset) {
+  const [year, monthNumber] = month.split("-").map(Number);
+  const shifted = new Date(year, monthNumber - 1 + offset, 1);
+  return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function selectCategory(categoryName) {
+  selectedCategoryName = categoryName;
+  renderOverview();
+  window.scrollTo(0, 0);
+}
+
+function changeMonth(offset) {
+  overviewMonth = shiftMonth(overviewMonth, offset);
+  selectedCategoryName = null;
+  loadOverview();
+}
+
+async function loadOverview() {
+  overviewRequestId += 1;
+  const requestId = overviewRequestId;
+
+  const [year, monthNumber] = overviewMonth.split("-").map(Number);
+  monthLabel.textContent = `${MONTHS_IT[monthNumber - 1]} ${year}`;
+  overviewStatus.textContent = "Caricamento…";
+  overviewStatus.classList.remove("hidden");
+  overviewContent.classList.add("hidden");
+
+  try {
+    const result = await SheetsClient.fetchOverview({
+      secretKey: loadSecretKey(),
+      month: overviewMonth
+    });
+
+    // A newer request is on its way: its answer is the one to show.
+    if (requestId !== overviewRequestId) return;
+
+    overview = { expenses: result.expenses, budgets: result.budgets };
+    overviewStatus.classList.add("hidden");
+    overviewContent.classList.remove("hidden");
+    renderOverview();
+  } catch (err) {
+    if (requestId !== overviewRequestId) return;
+
+    if (err instanceof UnauthorizedError) {
+      clearSecretKey();
+      showKeyScreen(overviewScreen, "Chiave non valida. Inseriscila di nuovo.");
+      return;
+    }
+    overviewStatus.textContent = err.message || "Si è verificato un errore.";
+  }
+}
+
+function renderOverview() {
+  const filtered = selectedCategoryName !== null;
+  const expenses = filtered ? expensesOfCategory(selectedCategoryName) : overview.expenses;
+
+  totalLabel.textContent = filtered ? "Totale categoria" : "Totale";
+  totalAmount.textContent = formatEuro(balanceOf(expenses));
+
+  totalPills.classList.toggle("hidden", filtered);
+  spentPill.textContent = formatEuro(sumAmounts(expenses.filter((expense) => !isIncome(expense))));
+  earnedPill.textContent = formatEuro(sumAmounts(expenses.filter(isIncome)));
+
+  filterChip.classList.toggle("hidden", !filtered);
+  if (filtered) {
+    filterChip.textContent = `${findCategory(selectedCategoryName).emoji} ${selectedCategoryName} ✕`;
+  }
+
+  budgetCards.classList.toggle("hidden", filtered);
+  renderBudgetCards();
+  renderExpenseList(expenses);
+}
+
+function renderBudgetCards() {
+  const cards = CATEGORIES
+    .filter((cat) => cat.name !== "Entrate" && overview.budgets[cat.name] > 0)
+    .map((cat) => ({
+      category: cat,
+      budget: overview.budgets[cat.name],
+      spent: sumAmounts(expensesOfCategory(cat.name))
+    }))
+    .sort((a, b) => b.spent / b.budget - a.spent / a.budget);
+
+  budgetCards.replaceChildren(...cards.map(createBudgetCard));
+  budgetCards.scrollLeft = 0;
+}
+
+function createBudgetCard({ category, budget, spent }) {
+  const left = budget - spent;
+
+  const card = createElement("button", "budget-card", "");
+  card.style.background = category.color;
+
+  const bar = createElement("div", "budget-bar", "");
+  const fill = createElement("div", "budget-bar-fill", "");
+  fill.style.width = `${Math.min(spent / budget, 1) * 100}%`;
+  bar.append(fill);
+
+  card.append(
+    createElement("div", "budget-name", `${category.emoji} ${category.name}`),
+    createElement("div", "budget-left", formatEuro(Math.abs(left))),
+    createElement("div", "budget-detail", left < 0 ? "oltre il budget" : "rimasti"),
+    createElement("div", "budget-detail", `Spesi ${formatEuro(spent)} su ${formatEuro(budget)}`),
+    bar
+  );
+  card.addEventListener("click", () => selectCategory(category.name));
+  return card;
+}
+
+function renderExpenseList(expenses) {
+  // Rows of the same day keep the sheet order, latest entry first.
+  const newestFirst = [...expenses].reverse().sort((a, b) => b.date.localeCompare(a.date));
+  const dates = [...new Set(newestFirst.map((expense) => expense.date))];
+
+  if (dates.length === 0) {
+    expenseList.replaceChildren(createElement("div", "overview-status", "Nessuna spesa in questo mese."));
+    return;
+  }
+
+  expenseList.replaceChildren(...dates.map((date) =>
+    createDaySection(date, newestFirst.filter((expense) => expense.date === date))
+  ));
+}
+
+function createDaySection(date, expenses) {
+  const section = createElement("div", "section", "");
+  const header = createElement("div", "section-header day-header", "");
+  const body = createElement("div", "section-body", "");
+
+  header.append(
+    createElement("span", "", date === todayDateString() ? "Oggi" : formatDateLabel(date)),
+    createElement("span", "", formatEuro(balanceOf(expenses)))
+  );
+  body.append(...expenses.map(createExpenseRow));
+  section.append(header, body);
+  return section;
+}
+
+function createExpenseRow(expense) {
+  const category = findCategory(expense.category);
+  const income = isIncome(expense);
+
+  const row = createElement("button", "row expense-row", "");
+  const icon = createElement("span", "expense-icon", category.emoji);
+  icon.style.background = category.color;
+
+  const text = createElement("span", "expense-text", "");
+  text.append(
+    createElement("span", "expense-category", category.name),
+    createElement("span", "expense-name", expense.name || category.name)
+  );
+
+  row.append(
+    icon,
+    text,
+    createElement("span", income ? "expense-amount income" : "expense-amount",
+                  formatEuro(income ? expense.amount : -expense.amount))
+  );
+  row.addEventListener("click", () => selectCategory(category.name));
+  return row;
+}
+
 // ---------- Event wiring ----------
+
+previousMonth.addEventListener("click", () => changeMonth(-1));
+nextMonth.addEventListener("click", () => changeMonth(1));
+filterChip.addEventListener("click", () => selectCategory(null));
+newExpenseButton.addEventListener("click", () => showScreen(entryScreen));
+backButton.addEventListener("click", openOverview);
 
 dateToggle.addEventListener("click", () => {
   const expanded = datePickerWrapper.classList.toggle("expanded");
@@ -201,12 +435,17 @@ keySaveButton.addEventListener("click", () => {
   if (secretKey === "") return;
 
   if (!saveSecretKey(secretKey)) {
-    showKeyScreen("Impossibile salvare la chiave su questo browser.");
+    showKeyScreen(screenAfterKey, "Impossibile salvare la chiave su questo browser.");
     return;
   }
 
   keyInput.value = "";
-  showEntryScreen();
+
+  if (screenAfterKey === entryScreen) {
+    showScreen(entryScreen);
+    return;
+  }
+  openOverview();
 });
 
 submitButton.addEventListener("click", async () => {
@@ -215,7 +454,7 @@ submitButton.addEventListener("click", async () => {
 
   const secretKey = loadSecretKey();
   if (secretKey === null) {
-    showKeyScreen();
+    showKeyScreen(entryScreen);
     return;
   }
 
@@ -242,7 +481,7 @@ submitButton.addEventListener("click", async () => {
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       clearSecretKey();
-      showKeyScreen("Chiave non valida. Inseriscila di nuovo: la spesa non è stata salvata.");
+      showKeyScreen(entryScreen, "Chiave non valida. Inseriscila di nuovo: la spesa non è stata salvata.");
       return;
     }
     showAlert("Errore", err.message || "Si è verificato un errore.");
@@ -259,10 +498,15 @@ populateCategories();
 dateInput.value = todayDateString();
 updateDateLabel();
 
+// A Wallet transaction link goes straight to the form.
+const openedByWallet = new URLSearchParams(window.location.search).has("amount");
+
 if (loadSecretKey() === null) {
-  showKeyScreen();
+  showKeyScreen(openedByWallet ? entryScreen : overviewScreen);
+} else if (openedByWallet) {
+  showScreen(entryScreen);
 } else {
-  showEntryScreen();
+  openOverview();
 }
 
 if ("serviceWorker" in navigator) {
