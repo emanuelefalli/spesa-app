@@ -156,10 +156,6 @@
   .nav-button.right { text-align: right; font-weight: 600; }
   .nav-button:disabled { color: var(--text-secondary); }
 
-  .navbar-spacer {
-    min-width: 60px;
-  }
-
   /* ---------- Form ---------- */
 
   .form {
@@ -311,6 +307,195 @@
     padding: 6px 16px 0 16px;
   }
 
+  /* ---------- Overview ---------- */
+
+  .overview {
+    flex: 1;
+    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+  }
+
+  .month-button {
+    min-width: 60px;
+    min-height: 44px;
+    font-size: 26px;
+    line-height: 1;
+  }
+
+  .month-label::first-letter {
+    text-transform: uppercase;
+  }
+
+  .overview-status {
+    padding: 48px 32px;
+    text-align: center;
+    font-size: 15px;
+    color: var(--text-secondary);
+  }
+
+  .totals {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 24px 16px 20px 16px;
+  }
+
+  .total-label {
+    font-size: 15px;
+    color: var(--text-secondary);
+  }
+
+  .total-amount {
+    font-size: 40px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .total-pills {
+    display: flex;
+    gap: 8px;
+  }
+
+  .pill, .filter-chip {
+    padding: 8px 14px;
+    background: var(--surface);
+    border: none;
+    border-radius: 999px;
+    color: var(--text);
+    font-size: 15px;
+    font-family: inherit;
+  }
+
+  .filter-chip {
+    min-height: 44px;
+  }
+
+  .pill::before {
+    margin-right: 6px;
+    font-weight: 700;
+  }
+
+  .pill.spent::before { content: "−"; color: var(--danger); }
+  .pill.earned::before { content: "+"; color: var(--success); }
+
+  .budget-cards {
+    display: flex;
+    gap: 12px;
+    padding: 0 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 16px;
+    scrollbar-width: none;
+  }
+
+  .budget-cards::-webkit-scrollbar { display: none; }
+
+  .budget-card {
+    flex: 0 0 min(82%, 320px);
+    padding: 18px;
+    border: none;
+    border-radius: 20px;
+    color: white;
+    font-family: inherit;
+    text-align: left;
+    scroll-snap-align: start;
+  }
+
+  .budget-name {
+    font-size: 17px;
+    font-weight: 600;
+    margin-bottom: 14px;
+  }
+
+  .budget-left {
+    font-size: 30px;
+    font-weight: 700;
+  }
+
+  .budget-detail {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+
+  .budget-bar {
+    height: 8px;
+    margin-top: 14px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.35);
+    overflow: hidden;
+  }
+
+  .budget-bar-fill {
+    height: 100%;
+    background: white;
+  }
+
+  .day-header {
+    display: flex;
+    justify-content: space-between;
+    text-transform: none;
+  }
+
+  .expense-row {
+    width: 100%;
+    gap: 12px;
+    background: none;
+    border: none;
+    color: var(--text);
+    font-family: inherit;
+    text-align: left;
+  }
+
+  .expense-icon {
+    flex: 0 0 38px;
+    height: 38px;
+    border-radius: 50%;
+    font-size: 18px;
+    line-height: 38px;
+    text-align: center;
+  }
+
+  .expense-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .expense-category {
+    display: block;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .expense-name {
+    display: block;
+    font-size: 17px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .expense-amount {
+    font-size: 17px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .expense-amount.income { color: var(--success); }
+
+  .new-expense-button {
+    position: fixed;
+    right: 20px;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    width: 60px;
+    height: 60px;
+    border: none;
+    border-radius: 50%;
+    background: var(--accent);
+    color: white;
+    font-size: 32px;
+    line-height: 1;
+  }
+
   /* ---------- Toast / Alert ---------- */
 
   .overlay {
@@ -392,10 +577,39 @@
     <button id="keySaveButton" class="signin-button" disabled>Salva</button>
   </div>
 
+  <!-- OVERVIEW SCREEN -->
+  <div id="overviewScreen" class="hidden">
+    <div class="navbar">
+      <button id="previousMonth" class="nav-button left month-button" aria-label="Mese precedente">‹</button>
+      <div id="monthLabel" class="navbar-title month-label"></div>
+      <button id="nextMonth" class="nav-button right month-button" aria-label="Mese successivo">›</button>
+    </div>
+
+    <div class="overview">
+      <div id="overviewStatus" class="overview-status" role="status"></div>
+
+      <div id="overviewContent" class="hidden">
+        <div class="totals">
+          <div id="totalLabel" class="total-label"></div>
+          <div id="totalAmount" class="total-amount"></div>
+          <div id="totalPills" class="total-pills">
+            <span id="spentPill" class="pill spent"></span>
+            <span id="earnedPill" class="pill earned"></span>
+          </div>
+          <button id="filterChip" class="filter-chip hidden"></button>
+        </div>
+        <div id="budgetCards" class="budget-cards"></div>
+        <div id="expenseList"></div>
+      </div>
+    </div>
+
+    <button id="newExpenseButton" class="new-expense-button" aria-label="Nuova spesa">+</button>
+  </div>
+
   <!-- EXPENSE ENTRY SCREEN -->
   <div id="entryScreen" class="hidden" style="display:flex; flex-direction:column; flex:1;">
     <div class="navbar">
-      <div class="navbar-spacer"></div>
+      <button id="backButton" class="nav-button left">‹ Mese</button>
       <div id="navTitle" class="navbar-title">Nuova spesa</div>
       <button id="submitButton" class="nav-button right">Aggiungi</button>
     </div>

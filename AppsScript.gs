@@ -9,6 +9,9 @@ const SPREADSHEET_IDS_BY_YEAR = {
   2027: "1zHl9Qq49VoVDajJVx6TvUStBgnAeu_9lGyBB2-SkWJ8"  // Expense Tracker '27
 };
 const SHEET_NAME = "Spese";
+const MONTHLY_SHEET_NAME = "Spese Mensili";
+const BUDGET_ROW_LABEL = "Budget mensile";
+const TIME_ZONE = "Europe/Rome";
 
 // La chiave segreta NON sta nel codice: impostala in
 // Impostazioni progetto → Proprietà script → SECRET_KEY (vedi README).
@@ -28,17 +31,32 @@ function doPost(e) {
       return jsonResponse({ success: false, error: "Non autorizzato" });
     }
 
-    const name = params.name;
-    const amount = params.amount;
-    const category = params.category;
+    if (params.action === "overview") {
+      return jsonResponse(monthOverview(params.month));
+    }
 
-    if (!params.date || amount === undefined || !category) {
+    const name = params.name;
+    // Il Comando Rapido manda "🛒 Spesa": sul foglio va solo "Spesa".
+    const category = String(params.category || "").replace(/^[^\p{L}]+/u, "");
+
+    if (params.amount === undefined || !category) {
       return jsonResponse({ success: false, error: "Dati mancanti" });
     }
 
+    const paidAmount = Number(String(params.amount).replace(",", "."));
+
+    if (!Number.isFinite(paidAmount) || paidAmount <= 0) {
+      return jsonResponse({ success: false, error: "Importo non valido" });
+    }
+
+    // Solo il Comando Rapido manda "split": la webapp dimezza già da sola.
+    const amount = params.split === "Con Giulia" ? halveToCents(paidAmount) : paidAmount;
+
     // params.date arrives as "YYYY-MM-DD"; parse it as a local date so the
     // year is preserved and no UTC/timezone shift moves it to the wrong day.
-    const [y, m, d] = params.date.split("-").map(Number);
+    // The Shortcut sends no date: the expense is dated today.
+    const dateString = params.date || Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
+    const [y, m, d] = dateString.split("-").map(Number);
     const date = new Date(y, m - 1, d);
 
     if (isNaN(date.getTime())) {
@@ -57,11 +75,67 @@ function doPost(e) {
 
     sheet.getRange(targetRow, 2, 1, 4).setValues([[date, name, amount, category]]);
 
-    return jsonResponse({ success: true, row: targetRow, year: year });
+    return jsonResponse({
+      success: true,
+      row: targetRow,
+      year: year,
+      message: `✓ ${amount.toFixed(2).replace(".", ",")} € in ${category}`
+    });
 
   } catch (error) {
     return jsonResponse({ success: false, error: error.message });
   }
+}
+
+function halveToCents(amount) {
+  const amountInCents = Math.round(amount * 100);
+  return Math.round(amountInCents / 2) / 100;
+}
+
+// month is "YYYY-MM". Returns that month's rows and the monthly budget of each category.
+function monthOverview(month) {
+  if (!/^\d{4}-\d{2}$/.test(month)) {
+    return { success: false, error: "Mese non valido" };
+  }
+
+  const result = sheetForYear(Number(month.slice(0, 4)));
+
+  if (result.error) {
+    return { success: false, error: result.error };
+  }
+
+  const sheet = result.sheet;
+
+  const expenses = sheet.getRange(1, 2, sheet.getLastRow(), 4).getValues()
+    .filter(([date]) => date instanceof Date)
+    .map(([date, name, amount, category]) => ({
+      date: Utilities.formatDate(date, TIME_ZONE, "yyyy-MM-dd"),
+      name: String(name),
+      amount: Number(amount),
+      category: String(category)
+    }))
+    .filter((expense) => expense.date.startsWith(month));
+
+  return { success: true, expenses: expenses, budgets: monthlyBudgets(sheet.getParent()) };
+}
+
+function monthlyBudgets(spreadsheet) {
+  const sheet = spreadsheet.getSheetByName(MONTHLY_SHEET_NAME);
+
+  if (!sheet) return {};
+
+  // Columns A-N only: further right the sheet repeats the category names for the chart.
+  const rows = sheet.getRange(1, 1, sheet.getLastRow(), 14).getValues();
+  const categories = rows[0];
+  const budgetRow = rows.find((row) => row[0] === BUDGET_ROW_LABEL);
+
+  if (!budgetRow) return {};
+
+  const budgets = {};
+  for (let column = 1; column < categories.length; column++) {
+    budgets[categories[column]] = Number(budgetRow[column]);
+  }
+  return budgets;
 }
 
 // Returns { sheet } for the given year, or { error } with a message for the app.
@@ -81,9 +155,10 @@ function sheetForYear(year) {
   return { sheet: sheet };
 }
 
+// The Shortcut always shows "message", so errors are repeated there.
 function jsonResponse(obj) {
   return ContentService
-    .createTextOutput(JSON.stringify(obj))
+    .createTextOutput(JSON.stringify({ message: obj.error, ...obj }))
     .setMimeType(ContentService.MimeType.JSON);
 }
 

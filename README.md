@@ -77,6 +77,36 @@ Nota: l'app installata sulla Home e Safari hanno archivi separati, quindi la chi
 
 ---
 
+## Panoramica del mese
+
+All'apertura l'app mostra il mese in corso: saldo, uscite, entrate, budget per categoria e lista delle spese. Tocca un budget o una spesa per vedere solo quella categoria; il pulsante **+** apre il form.
+
+I budget vengono dalla riga **Budget mensile** del foglio "Spese Mensili": per cambiarli basta modificare il foglio.
+
+## Doppio tap sul retro dell'iPhone
+
+Un Comando Rapido registra la spesa senza aprire l'app. Nell'app **Comandi Rapidi** crea un comando "Nuova spesa" con queste azioni, in ordine:
+
+1. **Richiedi input** — Numero, "Importo"
+2. **Testo** — le categorie, una per riga (es. `🛒 Spesa`); lo script toglie l'emoji
+3. **Dividi testo** — per righe nuove
+4. **Scegli dall'elenco** — "Categoria"
+5. **Richiedi input** — Testo, "Descrizione"
+6. **Elenco** — `Solo io`, `Con Giulia`
+7. **Scegli dall'elenco**
+8. **Ottieni contenuti dell'URL** — URL dello script, metodo POST, corpo JSON:
+   - `key` (testo): la chiave segreta
+   - `amount` (numero): risultato dell'azione 1
+   - `category` (testo): risultato dell'azione 4
+   - `name` (testo): risultato dell'azione 5
+   - `split` (testo): risultato dell'azione 7
+9. **Ottieni valore del dizionario** — chiave `message`
+10. **Mostra risultato**
+
+Poi: **Impostazioni → Accessibilità → Tocco → Tocco posteriore → Doppio tocco → Nuova spesa**.
+
+La data è sempre quella di oggi. Il comando contiene la chiave segreta: non condividerlo.
+
 ## Giulia
 
 La casella **Giulia** indica che la spesa è stata pagata anche per Giulia: se è selezionata, sul foglio viene scritta metà dell'importo inserito (arrotondata al centesimo). La casella si deseleziona dopo ogni spesa salvata.
@@ -108,11 +138,12 @@ Dopo ogni modifica ai file, incrementa `CACHE_NAME` in `sw.js` (es. `spesa-v6` �
 | `AppsScript.gs` | Script da incollare in script.google.com — scrive nel foglio |
 | `index.html` | Interfaccia (nessuna schermata di login) |
 | `config.js` | URL dello script (la chiave segreta non è qui) |
-| `categories.js` | Le 14 categorie con emoji |
-| `sheets.js` | Chiamata fetch verso l'endpoint Apps Script |
-| `app.js` | Logica del form |
+| `categories.js` | Le 14 categorie con emoji e colore |
+| `sheets.js` | Chiamate fetch verso l'endpoint Apps Script |
+| `app.js` | Logica della panoramica e del form |
+| `test/` | Test dello script: `node --test` |
 | `manifest.json` / `sw.js` | Supporto PWA per l'installazione sulla home screen |
 
 ## Note sulla sicurezza
 
-Chiunque conosca l'URL dello script *e* la chiave segreta può scrivere nel foglio. La chiave non è nel repository: si trova solo nelle Proprietà script e nel browser dei tuoi dispositivi. Per un uso strettamente personale questo livello di protezione è adeguato.
+Chiunque conosca l'URL dello script *e* la chiave segreta può leggere le spese e scrivere nel foglio. La chiave non è nel repository: si trova solo nelle Proprietà script e nel browser dei tuoi dispositivi. Per un uso strettamente personale questo livello di protezione è adeguato.
