@@ -13,6 +13,11 @@ const MONTHLY_SHEET_NAME = "Spese Mensili";
 const BUDGET_ROW_LABEL = "Budget mensile";
 const TIME_ZONE = "Europe/Rome";
 
+const HABITS_SPREADSHEET_ID = "1tI6WRpr8v1e92Cp7v2AFafj0jJXlZ4haic0nbFZb0Tk"; // Habit Tracker
+const HABITS_LOG_SHEET_NAME = "Registro";
+const HABITS_REVIEW_SHEET_NAME = "Riepilogo mensile";
+const HABITS_LIST_RANGE = "A6:A25";
+
 // La chiave segreta NON sta nel codice: impostala in
 // Impostazioni progetto → Proprietà script → SECRET_KEY (vedi README).
 const SECRET_KEY_PROPERTY = "SECRET_KEY";
@@ -33,6 +38,10 @@ function doPost(e) {
 
     if (params.action === "overview") {
       return jsonResponse(monthOverview(params.month));
+    }
+
+    if (params.action === "habit") {
+      return jsonResponse(logHabits(params.habits));
     }
 
     const name = params.name;
@@ -138,6 +147,46 @@ function monthlyBudgets(spreadsheet) {
   return budgets;
 }
 
+// habits is one habit per line, as the Shortcut sends a multiple choice.
+// Each one is logged for today; a habit already logged today is not repeated.
+function logHabits(habits) {
+  const requested = String(habits || "").split("\n").map((name) => name.trim()).filter(Boolean);
+
+  if (requested.length === 0) {
+    return { success: false, error: "Nessuna abitudine scelta" };
+  }
+
+  const spreadsheet = SpreadsheetApp.openById(HABITS_SPREADSHEET_ID);
+  const known = spreadsheet.getSheetByName(HABITS_REVIEW_SHEET_NAME)
+    .getRange(HABITS_LIST_RANGE).getValues()
+    .map(([name]) => String(name).trim())
+    .filter(Boolean);
+
+  const unknown = requested.filter((name) => !known.includes(name));
+
+  if (unknown.length > 0) {
+    return { success: false, error: `Abitudine non presente nel foglio: ${unknown.join(", ")}` };
+  }
+
+  const logSheet = spreadsheet.getSheetByName(HABITS_LOG_SHEET_NAME);
+  const today = Utilities.formatDate(new Date(), TIME_ZONE, "yyyy-MM-dd");
+
+  const loggedToday = logSheet.getRange(1, 1, logSheet.getLastRow(), 2).getValues()
+    .filter(([date]) => date instanceof Date && Utilities.formatDate(date, TIME_ZONE, "yyyy-MM-dd") === today)
+    .map(([, name]) => name);
+
+  const newHabits = [...new Set(requested)].filter((name) => !loggedToday.includes(name));
+
+  if (newHabits.length === 0) {
+    return { success: true, message: "Già segnato oggi" };
+  }
+
+  const [y, m, d] = today.split("-").map(Number);
+  newHabits.forEach((name) => logSheet.appendRow([new Date(y, m - 1, d), name]));
+
+  return { success: true, message: `✓ ${newHabits.join(", ")}` };
+}
+
 // Returns { sheet } for the given year, or { error } with a message for the app.
 function sheetForYear(year) {
   const spreadsheetId = SPREADSHEET_IDS_BY_YEAR[year];
@@ -173,5 +222,6 @@ function testAppend() {
                  "', ultima riga " + result.sheet.getLastRow());
     }
   });
+  Logger.log("Abitudini: foglio trovato in '" + SpreadsheetApp.openById(HABITS_SPREADSHEET_ID).getName() + "'");
   Logger.log("SECRET_KEY impostata: " + Boolean(PropertiesService.getScriptProperties().getProperty(SECRET_KEY_PROPERTY)));
 }
