@@ -254,6 +254,12 @@
     font-size: 22px;
   }
 
+  /* Safari forces a yellow autofill background that only an inset shadow can cover. */
+  input:-webkit-autofill {
+    box-shadow: inset 0 0 0 100px var(--surface);
+    -webkit-text-fill-color: var(--text);
+  }
+
   input::placeholder {
     color: var(--text-secondary);
   }
@@ -627,7 +633,7 @@
             <span class="chevron" id="dateChevron">▼</span>
           </div>
           <div class="date-picker-wrapper" id="datePickerWrapper">
-            <input type="date" id="dateInput">
+            <input type="date" id="dateInput" autocomplete="off">
           </div>
         </div>
       </div>
